@@ -19,7 +19,7 @@ from pydantic import Field
 from vulnscan.llm.scope import current_interaction_scope
 from vulnscan.logging_utils import get_logger
 from vulnscan.plugins.runtime import agent_tool_schema
-from vulnscan.stages._tolerance import degraded_inputs, provider_unhealthy
+from vulnscan.stages._tolerance import degraded_inputs
 from vulnscan.stages.agent_runtime import AgentResult, AgentSettings, run_react_agent
 from vulnscan.workflow.registry import BaseStageConfig, StageContext, StageExecution
 

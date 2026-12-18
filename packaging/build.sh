@@ -10,7 +10,7 @@ uv sync --frozen --no-dev --python 3.11
 uv pip install --python .venv/bin/python pyinstaller
 
 .venv/bin/pyinstaller \
-  --noconfirm --clean --onefile --name vulnscan \
+  --noconfirm --clean --onefile --name vulnscan --specpath build \
   --paths src \
   --collect-submodules langgraph \
   --collect-submodules langchain_core \

@@ -62,8 +62,7 @@ chmod +x vulnscan tools/codebase-memory-mcp/codebase-memory-mcp
 
 4. 配置模型与密钥（见第 3 节），然后运行（见第 4 节）。
 
-> 内网完全离线时：在 `configs/general/<language>.yaml` 把 `fetch_advisories` 设为
-> `enabled: false`；为 Docker 配置私有镜像/离线基础镜像；LLM 端点必须从目标主机可达。
+> 内网完全离线时：语言模板已默认关闭 `fetch_advisories`；为 Docker 配置私有镜像/离线基础镜像；LLM 端点必须从目标主机可达。
 
 ### 2.2 方式 B：源码运行（需要 Python ≥ 3.11 + uv）
 
@@ -116,8 +115,7 @@ export MY_MODEL_API_KEY=sk-...
   `binary_path: tools/codebase-memory-mcp/codebase-memory-mcp`；
 - `gen_evidence` 的 `script_path: src/vulnscan/gen_evidence.sh`；
 - `skill_loader` / `skill_path` 指向 `skill/...`；
-- `fetch_advisories` 在内网无 GitHub 访问时建议设为 `enabled: false`
-  （Java/Go/PHP/Rust 模板默认启用，JS/Python 默认禁用）；
+- `fetch_advisories` 为内网部署默认设为 `enabled: false`（可访问 GitHub 时可按需开启）；
 - `run_shell` / `batch_shell` 的 `allowed_commands` 白名单按目标项目工具链调整。
 
 > 语言模板中的路径均按**当前工作目录**解析，因此请始终从本文件夹根目录启动程序。

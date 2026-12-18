@@ -120,7 +120,7 @@ stages:
       enabled: true
       config: {}
     - id: fetch_advisories
-      enabled: true
+      enabled: false
       config:
         timeout_seconds: 30
     - id: record_finding
