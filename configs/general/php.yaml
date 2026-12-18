@@ -1,0 +1,355 @@
+# SuperAudit 精简五阶段语言模板：php
+# 包含 prepare / autofind / build / poc / report；无 static/bizlogic/verification/consolidation/proliferation/Joern。
+schema_version: 3
+language: php
+stages:
+- id: prepare
+  type: prepare
+  depends_on: []
+  config:
+    timeout_seconds: 3600
+    retry:
+      initial_interval_seconds: 0
+      backoff_factor: 1
+      max_interval_seconds: 0
+      max_attempts: 1
+      jitter: false
+    plugins:
+    - id: codebase_memory_indexer
+      enabled: true
+      config:
+        binary_path: tools/codebase-memory-mcp/codebase-memory-mcp
+        project_name: $EXPERIMENT_NAME
+        timeout_seconds: 900
+    settings:
+      copy_exclude_names:
+      - .git
+      - .codegraph
+      - logs
+      - node_modules
+      - vendor
+      - __pycache__
+      - target
+      - .codebase-memory
+- id: autofind
+  type: autonomous_discovery
+  depends_on:
+  - prepare
+  config:
+    timeout_seconds: 10800
+    retry:
+      initial_interval_seconds: 0
+      backoff_factor: 1
+      max_interval_seconds: 0
+      max_attempts: 1
+      jitter: false
+    settings:
+      wall_clock_seconds: 10200
+      model_id: $MODEL_ID
+      max_steps: 200
+      token_budget: 3500000
+      no_progress_threshold: 12
+      subagent_max_concurrency: 4
+      subagent_budget_tiers:
+      - max_files: 50
+        token_budget: 600000
+      - max_files: 200
+        token_budget: 900000
+      - max_files: 0
+        token_budget: 1200000
+      max_findings: 20
+      directory_risk_top_dirs: 20
+      message_window: 6
+      summary_trigger: 400000
+      max_tokens_per_step: 12288
+      max_repeat_warnings: 2
+      prompt_profile: full
+    plugins:
+    - id: read_file
+      enabled: true
+      config:
+        preview_lines: 400
+    - id: search_code
+      enabled: true
+      config:
+        timeout_seconds: 30
+    - id: run_shell
+      enabled: true
+      config:
+        allowed_commands:
+        - grep
+        - rg
+        - find
+        - ls
+        - cat
+        - git
+        - pwd
+        - wc
+        timeout_seconds: 30
+    - id: codebase_memory
+      enabled: true
+      config:
+        binary_path: tools/codebase-memory-mcp/codebase-memory-mcp
+        project_name: $EXPERIMENT_NAME
+        timeout_seconds: 3600
+    - id: trace_path
+      enabled: true
+      config:
+        binary_path: tools/codebase-memory-mcp/codebase-memory-mcp
+        project_name: $EXPERIMENT_NAME
+        timeout_seconds: 3600
+    - id: skill_loader
+      enabled: true
+      config:
+        skill_dir: skill/autoFind/references/core
+    - id: batch_shell
+      enabled: true
+      config:
+        allowed_commands:
+        - grep
+        - rg
+        - find
+        - ls
+        - cat
+        - git
+        - pwd
+        - wc
+        timeout_seconds: 30
+    - id: notebook
+      enabled: true
+      config: {}
+    - id: fetch_advisories
+      enabled: true
+      config:
+        timeout_seconds: 30
+    - id: record_finding
+      enabled: true
+      config: {}
+- id: build
+  type: build
+  depends_on:
+  - prepare
+  - autofind
+  config:
+    timeout_seconds: 5400
+    retry:
+      initial_interval_seconds: 0
+      backoff_factor: 1
+      max_interval_seconds: 0
+      max_attempts: 1
+      jitter: false
+    settings:
+      model_id: $MODEL_ID
+      max_steps: 120
+      token_budget: 6000000
+      no_progress_threshold: null
+      message_window: 6
+      summary_trigger: 200000
+      max_tokens_per_step: 12288
+      max_repeat_warnings: 2
+      skill_path: skill/build/SKILL.md
+    plugins:
+    - id: read_file
+      enabled: true
+      config:
+        preview_lines: 200
+    - id: run_shell
+      enabled: true
+      config:
+        allowed_commands:
+        - docker
+        - curl
+        - id
+        - ls
+        - cat
+        - grep
+        - find
+        - sleep
+        - tail
+        - php
+        - composer
+        - wc
+        - du
+        timeout_seconds: 180
+    - id: write_file
+      enabled: true
+      config:
+        allowed_write_dirs:
+        - tasks/build
+    - id: codebase_memory
+      enabled: true
+      config:
+        binary_path: tools/codebase-memory-mcp/codebase-memory-mcp
+        project_name: $EXPERIMENT_NAME
+        timeout_seconds: 3600
+    - id: trace_path
+      enabled: true
+      config:
+        binary_path: tools/codebase-memory-mcp/codebase-memory-mcp
+        project_name: $EXPERIMENT_NAME
+        timeout_seconds: 3600
+    - id: record_build_result
+      enabled: true
+      config: {}
+    - id: gen_evidence
+      enabled: true
+      config:
+        script_path: src/vulnscan/gen_evidence.sh
+        timeout_seconds: 180
+- id: poc
+  type: poc
+  depends_on:
+  - build
+  - autofind
+  config:
+    timeout_seconds: 7200
+    retry:
+      initial_interval_seconds: 0
+      backoff_factor: 1
+      max_interval_seconds: 0
+      max_attempts: 1
+      jitter: false
+    settings:
+      model_id: $MODEL_ID
+      max_steps: 60
+      token_budget: 4000000
+      no_progress_threshold: null
+      message_window: 6
+      summary_trigger: 200000
+      max_tokens_per_step: 12288
+      max_repeat_warnings: 2
+      skill_path: skill/poc/SKILL.md
+      build_stage_id: build
+      vulnerability_source_stage_ids:
+      - autofind
+      audit_skill_path: skill/poc-audit/SKILL.md
+      audit_max_concurrency: 4
+      poc_subagent_max_concurrency: 2
+      poc_candidate_cap: 6
+      poc_candidate_timeout_seconds: 1800
+      channel_reserved_slots: 2
+      poc_candidate_cap_oversubscribe_ratio: 1.5
+      audit_reroute_slots: 4
+      audit_reroute_confidence_below: 0.85
+    plugins:
+    - id: read_file
+      enabled: true
+      config:
+        preview_lines: 200
+    - id: run_shell
+      enabled: true
+      config:
+        allowed_commands:
+        - python
+        - python3
+        - bash
+        - sh
+        - curl
+        - docker
+        - cat
+        - grep
+        - find
+        - sleep
+        - tail
+        - ls
+        - pwd
+        - wc
+        - pip
+        - pip3
+        - node
+        - npm
+        - npx
+        - yarn
+        - pnpm
+        - go
+        - mvn
+        - gradle
+        - php
+        - composer
+        - cargo
+        - rustc
+        timeout_seconds: 180
+    - id: write_file
+      enabled: true
+      config:
+        allowed_write_dirs:
+        - tasks/poc
+    - id: record_poc_result
+      enabled: true
+      config: {}
+    - id: record_audit_verdict
+      enabled: true
+      config: {}
+    - id: search_code
+      enabled: true
+      config:
+        timeout_seconds: 30
+    - id: gen_evidence
+      enabled: true
+      config:
+        script_path: src/vulnscan/gen_evidence.sh
+        timeout_seconds: 180
+- id: report
+  type: report
+  depends_on:
+  - autofind
+  - build
+  - poc
+  config:
+    timeout_seconds: 3600
+    retry:
+      initial_interval_seconds: 0
+      backoff_factor: 1
+      max_interval_seconds: 0
+      max_attempts: 1
+      jitter: false
+    plugins:
+    - id: read_file
+      enabled: true
+      config:
+        preview_lines: 200
+    - id: search_code
+      enabled: true
+      config:
+        timeout_seconds: 30
+    - id: write_file
+      enabled: true
+      config:
+        allowed_write_dirs:
+        - report
+    - id: run_shell
+      enabled: true
+      config:
+        allowed_commands:
+        - cat
+        - ls
+        - cp
+        timeout_seconds: 30
+    - id: calc_cvss
+      enabled: true
+      config: {}
+    - id: gen_evidence
+      enabled: true
+      config:
+        script_path: src/vulnscan/gen_evidence.sh
+        timeout_seconds: 180
+    - id: record_review_verdict
+      enabled: true
+      config: {}
+    - id: record_report_result
+      enabled: true
+      config: {}
+    settings:
+      autonomous_discovery_stage_id: autofind
+      build_stage_id: build
+      poc_stage_id: poc
+      skill_path: skill/report/SKILL.md
+      subagent_max_concurrency: 4
+      cve_candidate_cap: 3
+      model_id: $MODEL_ID
+      max_steps: 200
+      token_budget: 2000000
+      no_progress_threshold: 16
+      message_window: 8
+      summary_trigger: 300000
+      max_tokens_per_step: 12288

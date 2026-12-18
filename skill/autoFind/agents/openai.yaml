@@ -1,0 +1,4 @@
+interface:
+  display_name: "autoFind"
+  short_description: "Security review with auditor-led discovery and evidence-gated CVE reporting"
+  default_prompt: "Use $autoFind to review this codebase for security issues or CVE-grade vulnerabilities. Let the codebase and auditor judgment drive discovery, including broad hypothesis formation, exploit-chain exploration, and impact deepening. During reporting, require vulnerable code snippets with file:line evidence, Source -> Transfer -> Sink chains, realistic reachability, complete PoC and reproduction steps, dynamic verification where feasible, accurate prerequisites and threat models, proven impact, confidence labels, and CVE eligibility filtering."

@@ -1,0 +1,15 @@
+# 项目配置：身份事实 + 模型选择 + 五阶段 Segment 开关（prepare/autofind/build/poc/report）
+# 使用时请按实际部署修改 target.path 与 model（并在 common.yaml 配置对应模型端点/密钥环境变量）
+schema_version: 4
+name: python
+model: muse-spark
+target:
+  path: ../../../target_projects/example-python
+  languages:
+  - python
+stages:
+  prepare: true
+  autofind: true
+  build: true
+  poc: true
+  report: true

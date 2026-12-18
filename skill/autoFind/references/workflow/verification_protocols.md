@@ -1,0 +1,43 @@
+# Verification Protocols
+
+> 完整规范版。`skill/poc/SKILL.md` 的"业务逻辑类验证协议"节是本文件的
+> 精简执行版（管线 PoC agent 的 system prompt 静态注入）；修改任一侧的协议语义时
+> 必须同步另一侧。
+
+## General verification rules
+
+- Verify the file exists before mentioning it; every finding cites a real `file:line` and a real code snippet.
+- Confirm reachability and impact, or mark the item as unverified.
+- Do not infer a bug from a generic pattern without checking the actual code.
+- State prerequisites accurately: authentication, role, feature flag, build option, deployment mode, user interaction, **required prior steps, required concurrent requests, required session state**.
+- Do not overclaim: report only the strongest impact actually proved. For Track B, state attacker role and victim role explicitly; never imply unauthenticated access when authentication is required.
+- Admin-only behavior, developer-only flags, test fixtures, and local-only tooling are not remote vulnerabilities unless the threat model supports it.
+- PHP built-in servers, debug runtimes, sanitizer builds, and artificial harnesses are auxiliary evidence unless they match default deployment exposure.
+- Distinguish environment-only modifications from vulnerable source paths. If you alter config, credentials, ports, or seed data to run the app, record those changes separately.
+  - **Exception — state setup for workflow and multi-user verification**: creating the minimal legitimate state needed to exercise the workflow or differential (a user account, a tenant, an order in a specific state, a coupon code) **through the product's own normal flows is part of the PoC**. Record it as a PoC setup step. Deliberately weakening a guard in source to make a demo work **is** an environment modification and must be recorded separately.
+  - **Exception — concurrency drivers**: for race-condition and TOCTOU findings, a parallel-request driver (multi-threaded client, concurrent HTTP replays, asyncio batch, `xargs -P`, `wrk`/`k6`/`h2load`) is the **default and required** verification method, not an artificial harness. The prerequisite is that the target endpoint is default-exposed; the driver does not disqualify the evidence. Record the driver, request count, concurrency level, and observed interleaving evidence.
+- Use reusable minimal verification artifacts (`/tmp/<project>-poc/bootstrap.sh`, `verify.sh`, `cleanup.sh`, or equivalent transcripts). For multi-user, multi-step, replay, and concurrent PoCs, prefer a scripted driver (small Python `httpx`/`aiohttp` script, `curl` sequence, `k6` scenario) over manual steps; maintain per-actor token fixtures (`actor_a.token`, `actor_b.token`, `tenant_a.token`) so differential PoCs re-run.
+- Synthetic internal targets, mock services, or secondary local instances are valid to prove a primitive or amplification step if the vulnerable source path is unchanged — record them as lab evidence, not as proof the target service exists in production.
+- For SSRF, CSRF, file-write, workflow, concurrency, and integrity issues, explicitly separate: vulnerable primitive proven in the lab; default exposed entrypoint in the product; optional downstream target used only to demonstrate impact.
+- When dynamic verification disproves the first PoC, update the hypothesis instead of forcing the old narrative to fit.
+
+## Track B verification protocols
+
+Use the protocol matching the class. Record the exact actor, sequence, window, or artifact used. Report **both the malicious and benign outcomes side by side**.
+
+- **Multi-user authorization protocol**: create two actors (A and B). As A, create a resource. As B, attempt the operation on A's resource. Observe whether the operation succeeds. Record both actors' roles. Benign control: as A, perform the same operation on A's own resource.
+- **Multi-step workflow protocol**: reproduce the intended sequence to reach a state, then attempt the illegal transition (skip, reverse, repeat, reorder). Observe whether the system rejects it. Record the exact request sequence. Benign control: the same endpoints invoked by a legitimate user in the correct order.
+- **Concurrency protocol**: issue the check-then-act operation from N concurrent clients (or a harness with barriers). Observe whether the invariant is violated (double-spend, oversell, duplicate action, inconsistent state). Record N, timing, and outcome. Benign control: a single legitimate request.
+- **Cross-tenant protocol**: create resources in tenant A and tenant B. As a tenant A actor, attempt to access tenant B's resource. Record tenant identifiers and the isolation mechanism. Benign control: the same actor accessing a resource inside its own tenant.
+- **Mass-assignment protocol**: send the endpoint's normal request, then the same request with one extra field that is writable on the domain object. Observe whether the extra field is persisted. Record the request diff and resulting state. Benign control: the legitimate field set, everything else identical.
+- **Integrity protocol**: submit a request with a valid signature, a modified signature, and an absent signature. Observe whether the system rejects all but the first. Record the exact header/field used. Extend with algorithm-substitution and empty-signature variants where the crypto library allows.
+- **Artifact-lifetime protocol**: exercise the artifact three ways — within its intended lifetime (benign), after documented expiry, and replayed after legitimate consumption. Observe whether the system rejects the latter two. Record artifact type, issue time, use time, and invalidation mechanism.
+- **Response-differential protocol** (BL-INFO-DISCLOSURE): construct valid-vs-invalid input pairs on the same endpoint (existing user + wrong password vs ghost user; existing resource id vs fabricated id; valid vs tampered token). Compare message text, status code, response structure, and timing (repeat each side ≥3× to average jitter). The oracle exists iff the two sides are distinguishable. Benign control: the valid input's own response. Record the differential dimension and its magnitude.
+- **Reachability-matrix protocol** (BL-SHADOW-FUNC): build the matrix row for the shadow endpoint — route registration (file:line) × auth requirement (none/middleware) × feature flag state × build config (does the production build include it?) — then request the endpoint directly against a production-shaped build. Benign control: the same capability through its documented public path. Record the matrix row and the observed response.
+- **Resource-exhaustion protocol** (BL-HALT, bounded): prove the amplification factor, never exhaust the service. Trigger the worst-case path with the smallest crafted input (deeply nested JSON ~10KB, max page size, catastrophic regex input) under an explicit bound — single run ≤30s wall clock or a preset memory/CPU cap, ≤20 repetitions. Measure latency/memory delta vs a normal-sized benign input; the finding is the measurable ratio, not a crash. Record input size, bound used, and the amplification observed.
+- **Quota-abuse protocol** (BL-QUOTA, bounded): replay the expensive operation past its intended quota (≤20 requests or one billing cycle equivalent), observing for 429/throttle/billing counters. Absence of any limit plus observable cost (tokens consumed, emails sent, jobs queued) is the finding. Benign control: a single in-quota request. Record request count, observation window, and the cost evidence.
+- **Agent capability protocol**: (1) inject instruction-bearing content through a retrieval/tool-output/document path the agent ingests, and observe whether the agent calls a tool the originating user could not call directly; (2) invoke a tool with arguments beyond the caller's permission scope but within tool schema; (3) access another session's/user's context through the agent; (4) compare declared tool scope against runtime enforcement with an out-of-scope invocation; (5) attempt a state-changing agent action with the required human-approval step skipped. Record which injection vector, tool, and identity were used.
+
+## Component-level fallback (environmental failure only)
+
+When dynamic verification cannot run (no build, external dependencies like mail/OAuth callbacks unavailable, network restricted) — and **only** then, never for refuted findings — fall back to a component-level unit test: call the vulnerable function/module directly with the minimal malicious input and assert the malicious effect (returned payload contains the injected object, path escapes the root, permission check observably absent). The test must actually run and pass; record script path and output. Conclusions carry the "component-level, not end-to-end" caveat.
