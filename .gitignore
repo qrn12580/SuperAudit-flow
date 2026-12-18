@@ -51,9 +51,9 @@ app.pid
 # 外部工具二进制（Joern / codebase-memory-mcp）
 tools/*
 !tools/README.md
+!tools/codebase-memory-mcp/
+!tools/codebase-memory-mcp/codebase-memory-mcp
 
-# 本地构建的单文件便携可执行程序（部署时可随文件夹拷贝，但不入 Git）
-/vulnscan
 
 # PyInstaller 临时 spec 文件
 *.spec

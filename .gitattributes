@@ -1,0 +1,2 @@
+vulnscan filter=lfs diff=lfs merge=lfs -text
+tools/codebase-memory-mcp/codebase-memory-mcp filter=lfs diff=lfs merge=lfs -text
